@@ -144,7 +144,12 @@ async def pm_text(bot, message):
                 pass
     if content.startswith(("#")):
         return
-    # --- Debug: always log PM request path ---
+    if len(content) >= 100:
+        return await message.reply_text("Please send a shorter title (under 100 characters).")
+    try:
+        await bot.send_chat_action(message.chat.id, enums.ChatAction.TYPING)
+    except Exception:
+        pass
     try:
         await mdb.update_top_messages(user_id, content)
     except Exception as e:
@@ -156,20 +161,16 @@ async def pm_text(bot, message):
         logger.warning(f"pm_text: pm_search_status failed: {e}, fallback to True")
         pm_search = True
     # Log for debugging normal vs admin
-    logger.info(f"PM request from {user_id} ({user}): '{content[:40]}' pm_search={pm_search}")
+    logger.info("PM search from user %s; enabled=%s", user_id, pm_search)
     if pm_search:
         try:
             await auto_filter(bot, message)
         except Exception as e:
-            logger.exception(f"pm_text: auto_filter crashed for {user_id} query '{content}': {e}")
+            logger.error("PM search failed for user %s (%s)", user_id, type(e).__name__)
             try:
-                await message.reply_text(f"<b>⚠️ Search failed, try again.\n<code>{e}</code></b>", parse_mode=enums.ParseMode.HTML)
+                await message.reply_text("<b>Something went wrong.</b> Please try again.", parse_mode=enums.ParseMode.HTML)
             except Exception:
-                pass
-            try:
-                await bot.send_message(chat_id=LOG_CHANNEL, text=f"<b>#PM_ERROR\n👤 {user} ({user_id})\n💬 {content}\n❌ {e}</b>")
-            except Exception:
-                pass
+                logger.warning("Could not send PM search error")
     else:
         try:
             grp_link = GRP_LNK if GRP_LNK and GRP_LNK.startswith("http") else "https://t.me/movie_requestss_group"
@@ -308,7 +309,7 @@ async def can_access_locked(user_id: int, locked_doc) -> bool:
     return await is_user_unlocked(user_id, locked_doc)
 
 
-async def build_search_buttons(key, files, offset, next_offset, total_results, req_user_id, settings, sort_by="newest"):
+async def build_search_buttons(key, files, offset, next_offset, total_results, req_user_id, settings, sort_by="newest", with_catalog=False):
     """Keyboard for one page of auto-filter results.
 
     The top rows keep the PM/send shortcuts, existing quality/language/season
@@ -383,6 +384,9 @@ async def build_search_buttons(key, files, offset, next_offset, total_results, r
 
         btn.append([back_btn, page_btn, next_btn])
 
+    if with_catalog and len(f"menu:q:{key}".encode("utf-8")) <= 64:
+        btn.append([blue("🎬 Browse title cards", callback_data=f"menu:q:{key}"),
+                    blue("🔍 New search", callback_data="menu:search")])
     return btn
 
 
@@ -451,6 +455,7 @@ async def _display_search_query(query, key, search):
         req_user_id=query.from_user.id,
         settings=settings,
         sort_by=sort_by,
+        with_catalog=getattr(query.message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
     await show_search_buttons(query, btn)
     await query.answer()
@@ -496,6 +501,7 @@ async def next_page(bot, query):
         req_user_id=int(req),
         settings=settings,
         sort_by=sort_by,
+        with_catalog=getattr(query.message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
 
     await show_search_buttons(query, btn)
@@ -656,6 +662,7 @@ async def filter_qualities_cb_handler(client: Client, query: CallbackQuery):
         req_user_id=req,
         settings=settings,
         sort_by=SORTS.get(key, "newest"),
+        with_catalog=getattr(query.message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
 
     await show_search_buttons(query, btn)
@@ -736,6 +743,7 @@ async def filter_languages_cb_handler(client: Client, query: CallbackQuery):
         req_user_id=req,
         settings=settings,
         sort_by=SORTS.get(key, "newest"),
+        with_catalog=getattr(query.message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
 
     await show_search_buttons(query, btn)
@@ -811,6 +819,7 @@ async def filter_seasons_cb_handler(client: Client, query: CallbackQuery):
         req_user_id=req,
         settings=settings,
         sort_by=SORTS.get(key, "newest"),
+        with_catalog=getattr(query.message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
 
     await show_search_buttons(query, btn)
@@ -1065,6 +1074,9 @@ async def _edit_start_panel(message, text, reply_markup):
 @Client.on_callback_query()
 async def cb_handler(client: Client, query: CallbackQuery):
     DreamxData = query.data
+    if query.data and query.data.startswith("menu:"):
+        from dreamxbotz.util.wanda_menu import handle_menu
+        return await handle_menu(client, query)
     if query.data == "close_data":
         try:
             user = query.message.reply_to_message.from_user.id
@@ -2158,6 +2170,11 @@ async def auto_filter(client, msg, spoll=False, _spell_depth=0):
                 # are not searches. The old code searched "" which matches
                 # EVERY file and handed out random results.
                 return
+            # Respond before database/premium lookups, so slow searches never feel dead.
+            m = await message.reply_text(
+                f'<b>🔍 Searching…</b>\n<code>{html.escape(display_search)}</code>',
+                reply_to_message_id=message.id, parse_mode=enums.ParseMode.HTML,
+            )
             # ===== Premium Exclusive Early Access gate =====
             # Check BEFORE any heavy search: if this query is premium-locked and
             # the user is not premium/admin/shortlink-verified → lock screen
@@ -2172,16 +2189,16 @@ async def auto_filter(client, msg, spoll=False, _spell_depth=0):
                         # premium / admin / verified user -> allow, badge later
                         premium_lock_doc = locked_doc
                     else:
-                        m = await message.reply_text(f'**🔎 sᴇᴀʀᴄʜɪɴɢ** `{display_search}`', reply_to_message_id=message.id)
                         await show_premium_lock(client, message, locked_doc, progress_msg=m)
                         return
             except Exception as e:
                 logger.debug(f"premium gate check failed: {e}")
-            m, search_result = await asyncio.gather(
-                message.reply_text(f'**🔎 sᴇᴀʀᴄʜɪɴɢ** `{display_search}`', reply_to_message_id=message.id),
-                get_search_results(message.chat.id, search, offset=0, filter=True),
-            )
-            files, offset, total_results = search_result
+            try:
+                files, offset, total_results = await get_search_results(message.chat.id, search, offset=0, filter=True)
+            except Exception as exc:
+                logger.error("Search backend failed (%s)", type(exc).__name__)
+                await m.edit_text("<b>Something went wrong.</b> Please try again.", parse_mode=enums.ParseMode.HTML)
+                return
             settings = await get_settings(message.chat.id)
             if not files:
                 if settings["spell_check"] and _spell_depth < 2:
@@ -2198,7 +2215,7 @@ async def auto_filter(client, msg, spoll=False, _spell_depth=0):
                             is_misspelled = None
                     if is_misspelled:
                         head = '𝐀𝐈 𝐒𝐔𝐆𝐆𝐄𝐒𝐓𝐄𝐃 ✅' if fixed_by_ai else '🪄 SPELLING FIXED'
-                        await ai_sts.edit(f'{head} ➜ <code>{is_misspelled}</code>\n🔍 Searching for it...')
+                        await ai_sts.edit(f'{head} ➜ <code>{html.escape(str(is_misspelled))}</code>\n🔍 Searching for it...', parse_mode=enums.ParseMode.HTML)
                         message.text = is_misspelled
                         await ai_sts.delete()
                         return await auto_filter(client, message, _spell_depth=_spell_depth + 1)
@@ -2229,7 +2246,8 @@ async def auto_filter(client, msg, spoll=False, _spell_depth=0):
         next_offset=offset,
         total_results=total_results,
         req_user_id=req,
-        settings=settings
+        settings=settings,
+        with_catalog=getattr(message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
 
     imdb = await get_poster(search, file=(files[0]).file_name) if settings["imdb"] else None
@@ -2353,7 +2371,10 @@ async def advantage_spell_chok(client, message):
 
     if not db_titles and not movies:
         # Truly nothing close - old no-results screen (with Google button).
-        k = await message.reply_text(text=script.I_CUDNT.format(search), reply_markup=notify_keyboard(key, user, search))
+        keyboard = notify_keyboard(key, user, search)
+        if getattr(message.chat, "type", None) == enums.ChatType.PRIVATE:
+            keyboard.inline_keyboard.append([blue("🔍 Search again", callback_data="menu:search")])
+        k = await message.reply_text(text=f'<b>🔍 No results found for “{html.escape(search[:100])}”.</b>\n\nTry the full title, add the year, or check spelling.', reply_markup=keyboard, parse_mode=enums.ParseMode.HTML)
         delete_later(60, k, message)
         return
 
@@ -2367,6 +2388,8 @@ async def advantage_spell_chok(client, message):
     for movie in movies[:5]:
         buttons.append([blue(movie.get('title'), callback_data=f"spol#{movie.movieID}#{user}")])
     buttons += notify_rows(key, user, search)
+    if getattr(message.chat, "type", None) == enums.ChatType.PRIVATE:
+        buttons.append([blue("🔍 Search again", callback_data="menu:search")])
     buttons.append([red("🚫 ᴄʟᴏsᴇ 🚫", callback_data='close_data')])
-    d = await message.reply_text(text=script.CUDNT_FND, reply_markup=InlineKeyboardMarkup(buttons), reply_to_message_id=message.id)
+    d = await message.reply_text(text=f'<b>🔍 No results found for “{html.escape(search[:100])}”.</b>\n\nTry the full title, add the year, or check spelling.\n\n<b>Did you mean:</b>', reply_markup=InlineKeyboardMarkup(buttons), reply_to_message_id=message.id, parse_mode=enums.ParseMode.HTML)
     delete_later(60, d, message)

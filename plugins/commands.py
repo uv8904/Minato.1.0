@@ -123,6 +123,21 @@ async def catch_reply(client, message):
         fut.set_result(message)
         message.stop_propagation()
 
+@Client.on_message(filters.private & filters.command(["help", "about"]) & filters.incoming)
+async def wanda_help_command(client, message):
+    """Show a concise help screen without changing group /settings behavior."""
+    from info import is_valid_http_url
+    from dreamxbotz.util.wanda_menu import HELP_TEXT, _button
+    rows = []
+    if is_valid_http_url(UPDATE_CHNL_LNK):
+        rows.append([InlineKeyboardButton("💬 Support / Updates", url=UPDATE_CHNL_LNK)])
+    rows.append([_button("🏠 Home", "menu:home")])
+    await message.reply_text(
+        HELP_TEXT,
+        reply_markup=InlineKeyboardMarkup(rows), parse_mode=enums.ParseMode.HTML,
+    )
+
+
 @Client.on_message(filters.command(["aispell", "spell"]) & filters.incoming)
 async def aispell_cmd(client, message):
     """Correct a movie/series title with Groq, falling back to IMDb."""

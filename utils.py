@@ -77,15 +77,18 @@ def start_buttons(trending=None):
     dynamic titles. ``trending`` remains accepted for existing callers.
     """
     buttons = [
-        [blue('🔍 How to Search', callback_data='wanda_search')],
-        [blue('🔥 Trending', callback_data='trendlist_home'),
-         blue('🎬 Recently Added', callback_data='newly_added')],
-        [blue('⏳ Coming Soon', callback_data='comingsoon_home'),
+        [blue('🔍 Search Movie / Series', callback_data='menu:search')],
+        [blue('🎬 Trending', callback_data='menu:trending'),
+         blue('🆕 Latest Releases', callback_data='menu:latest')],
+        [blue('⭐ Top Rated', callback_data='menu:top'),
+         blue('📺 TV Series', callback_data='menu:series')],
+        [blue('🎭 Genres', callback_data='menu:genres'),
+         blue('⚙️ Settings', callback_data='menu:settings')],
+        [blue('ℹ️ About / Help', callback_data='menu:about'),
          blue('💎 Premium', callback_data='premium_info')],
-        [blue('📖 Help', callback_data='help'),
-         blue('✨ About', callback_data='about')],
-        [blue('🎁 Refer & Earn', callback_data='reffff'),
-         green('➕ Add to Group', url=f'https://t.me/{temp.U_NAME}?startgroup=true')],
+        [blue('⏳ Coming Soon', callback_data='comingsoon_home'),
+         blue('🎁 Refer & Earn', callback_data='reffff')],
+        [green('➕ Add to Group', url=f'https://t.me/{temp.U_NAME}?startgroup=true')],
     ]
     # Keep the existing prominent clone action on the host, never on children.
     if CLONE_ENABLED and not CLONE_CHILD_MODE:
