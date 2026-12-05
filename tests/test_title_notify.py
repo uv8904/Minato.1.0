@@ -71,7 +71,8 @@ def test_normalize_drops_noise_and_canonicalizes():
 # --------------------------------------------------------------------------
 # Keyboard: colours, callback payload, Google link
 # --------------------------------------------------------------------------
-def test_notify_keyboard_layout_and_colours():
+def test_notify_keyboard_layout_and_colours(monkeypatch):
+    monkeypatch.setattr(title_notify, "OWNER_LNK", "https://t.me/example_owner")
     markup = notify_keyboard("-100123-456", 777, "pushpa 2 the rule")
     rows = markup.inline_keyboard
 
@@ -87,7 +88,7 @@ def test_notify_keyboard_layout_and_colours():
 
     assert notify_btn.callback_data == "notify#-100123-456#777"
     assert len(notify_btn.callback_data.encode()) <= 64     # Telegram hard limit
-    assert request_btn.url == info.OWNER_LNK
+    assert request_btn.url == "https://t.me/example_owner"
     assert "google.com/search?q=pushpa+2+the+rule" in google_btn.url
     assert close_btn.callback_data == "close_data"
 
@@ -231,3 +232,13 @@ def test_secrets_are_not_emptied():
     assert info.SHORTENER_API
     assert info.SHORTENER_API2
     assert info.SHORTENER_API3
+
+
+@pytest.mark.parametrize("owner_link", ["", "not-a-url", "https://", "https://bad host"])
+def test_no_result_keyboard_skips_invalid_owner_link(monkeypatch, owner_link):
+    monkeypatch.setattr(title_notify, "OWNER_LNK", owner_link)
+    rows = notify_keyboard("123-456", 777, "missing title").inline_keyboard
+    assert rows[0][0].callback_data == "notify#123-456#777"
+    assert len(rows[1]) == 1
+    assert rows[1][0].url.startswith("https://www.google.com/search?")
+    assert rows[2][0].callback_data == "close_data"
