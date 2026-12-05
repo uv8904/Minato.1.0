@@ -29,7 +29,7 @@ from info import (
     ADMINS, ALIVE_STICKER, AUTH_CHANNELS, AUTH_REQ_CHANNELS, BUTTON_PREMIUM_EMOJI,
     COLLECTION_NAME, CUSTOM_FILE_CAPTION, DATABASE_NAME, DATABASE_URI, DATABASE_URI2,
     DELETE_TIME, EMOJI_MODE, FSUB_PICS, IMDB_TEMPLATE, IS_VERIFY, LOG_API_CHANNEL,
-    LOG_CHANNEL, MULTIPLE_DB, OWNER_LNK, OWNER_UPI_ID, PICS, PREMIUM_CONTENT_ENABLED,
+    LOG_CHANNEL, MULTIPLE_DB, OWNER_LNK, OWNER_UPI_ID, START_PICS, PREMIUM_CONTENT_ENABLED,
     PREMIUM_STREAM_MODE, PROTECT_CONTENT, QR_CODE, REACTIONS, REQST_CHANNEL, SHORTENER_API,
     SHORTENER_API2, SHORTENER_API3, SHORTENER_WEBSITE, SHORTENER_WEBSITE2,
     SHORTENER_WEBSITE3, START_EMOJI, STREAM_MODE, SUPPORT_CHAT_ID, THREE_VERIFY_GAP,
@@ -47,95 +47,10 @@ TIMEZONE = "Asia/Kolkata"
 BATCH_FILES = {}
 
 
-def _start_greeting() -> str:
-    hour = datetime.now(pytz.timezone(TIMEZONE)).hour
-    if hour < 12:
-        return "ɢᴏᴏᴅ ᴍᴏʀɴɪɴɢ 🌞"
-    if hour < 17:
-        return "ɢᴏᴏᴅ ᴀғᴛᴇʀɴᴏᴏɴ 🌓"
-    if hour < 21:
-        return "ɢᴏᴏᴅ ᴇᴠᴇɴɪɴɢ 🌘"
-    return "ɢᴏᴏᴅ ɴɪɢʜᴛ 🌑"
-
-
 async def _send_start_home(message):
-    """JioHotstar-level /start with live stats + trending searches + flash."""
-    # --- Fetch live stats + trending in parallel, best-effort ---
-    trending = []
-    total_users = total_chats = total_files = 0
-    try:
-        # trending top 6
-        trending_task = asyncio.create_task(mdb.get_top_messages(6))
-        users_task = asyncio.create_task(db.total_users_count())
-        chats_task = asyncio.create_task(db.total_chat_count())
-        # file count
-        from database.ia_filterdb import Media, Media2
-        files_task = asyncio.create_task(Media.count_documents({}))
-        try:
-            trending = await asyncio.wait_for(trending_task, timeout=2)
-        except Exception:
-            trending = []
-        try:
-            total_users = await asyncio.wait_for(users_task, timeout=2)
-        except Exception:
-            total_users = 0
-        try:
-            total_chats = await asyncio.wait_for(chats_task, timeout=2)
-        except Exception:
-            total_chats = 0
-        try:
-            total_files = await asyncio.wait_for(files_task, timeout=2)
-            if MULTIPLE_DB:
-                try:
-                    total_files += await Media2.count_documents({})
-                except Exception:
-                    pass
-        except Exception:
-            total_files = 0
-    except Exception as e:
-        logger.debug(f"start stats fetch failed: {e}")
-
-    # Format trending for caption
-    if trending:
-        # clean for display
-        display_trend = []
-        for t in trending[:3]:
-            tt = str(t).strip()
-            if 2 <= len(tt) <= 25:
-                display_trend.append(tt)
-        trend_text = ", ".join(display_trend) if display_trend else "Jawan, Animal, Kalki"
-    else:
-        trend_text = "Jawan, Animal, Kalki 2898 AD"
-        trending = ["Jawan", "Animal", "Kalki 2898 AD", "Stree 2", "Deadpool"]
-
-    # Format counts nicely
-    def fmt(n):
-        if n >= 1000000:
-            return f"{n/1000000:.1f}M+"
-        if n >= 1000:
-            return f"{n/1000:.1f}K+"
-        return str(n) if n else "50K+"
-
-    files_str = fmt(total_files) if total_files else "50K+"
-    users_str = fmt(total_users) if total_users else "10K+"
-    chats_str = fmt(total_chats) if total_chats else "500+"
-
-    reply_markup = start_buttons(trending=trending)
-
-    try:
-        caption = script.START_TXT.format(
-            message.from_user.mention,
-            _start_greeting(),
-            temp.U_NAME,
-            temp.B_NAME,
-            files_str,
-            users_str,
-            chats_str,
-            trend_text
-        )
-    except Exception:
-        # fallback to old 4-arg format if template not updated
-        caption = f"<b>🌿 ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴍɪɴᴀᴛᴏᴠᴇʀsᴇ 🌿</b>\n\n<b>ʜᴇʏ {message.from_user.mention}, {_start_greeting()} 👋</b>\n\n<b>⚡ ɪ ᴀᴍ {temp.B_NAME} - ᴛʜᴇ ᴊɪᴏʜᴏᴛsᴛᴀʀ ʟᴇᴠᴇʟ ᴍᴏᴠɪᴇ ᴜɴɪᴠᴇʀsᴇ</b>\n\n<blockquote>📦 <b>{files_str} Files</b> | 👥 <b>{users_str} Users</b> | 🎬 <b>{chats_str} Groups</b></blockquote>\n\n<b>🔥 ᴛʀᴇɴᴅɪɴɢ:</b> {trend_text}\n<b>💡 ᴊᴜsᴛ ᴛʏᴘᴇ ᴀɴʏ ᴍᴏᴠɪᴇ ɴᴀᴍᴇ!</b>"
+    """Send the Wanda home screen without waiting on optional database stats."""
+    caption = script.START_TXT.format(message.from_user.mention)
+    reply_markup = start_buttons()
 
     flash = await send_start_flash(message, env_default=START_EMOJI)
     if flash:
@@ -146,10 +61,10 @@ async def _send_start_home(message):
             pass
 
     try:
-        if not PICS:
-            raise ValueError("PICS is empty")
+        if not START_PICS:
+            raise ValueError("START_PICS is empty")
         await message.reply_photo(
-            photo=random.choice(PICS),
+            photo=random.choice(START_PICS),
             caption=caption,
             reply_markup=reply_markup,
             parse_mode=enums.ParseMode.HTML,

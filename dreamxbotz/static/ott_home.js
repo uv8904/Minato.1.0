@@ -151,6 +151,7 @@
             poster: card.poster || "",
             backdrop: card.backdrop || "", search: card.search_url || "", added: card.added || "",
             series: !!card.is_series, overview: card.overview || "", runtime: card.runtime || 0,
+            qualities: Array.isArray(card.qualities) ? card.qualities : [], files: Number(card.files) || 0,
             release: card.release_date || "", waiting: card.waiting || 0, upcoming: !!card.upcoming
         };
     }
@@ -196,7 +197,8 @@
             '<span class="ot-progress" hidden><i style="width:0%"></i></span>' +
             "</a>" +
             '<div class="ot-card-body"><h3 class="ot-card-title">' + title + "</h3>" +
-            '<p class="ot-card-sub">' + safeText(sub, 60) + "</p></div></article>";
+            '<p class="ot-card-sub">' + safeText(sub, 60) + '</p>' +
+            '<button class="ot-card-details" type="button" data-role="info">Details <span aria-hidden="true">↗</span></button></div></article>';
     }
 
     function hydrateCard(node) {
@@ -498,12 +500,23 @@
             this.listBtn = document.getElementById("otSheetList");
             this.trailerBtn = document.getElementById("otSheetTrailer");
             this.searchLink = document.getElementById("otSheetSearch");
+            this.qualities = document.getElementById("otSheetQualities");
+            this.availability = document.getElementById("otSheetAvailability");
+            this.closeBtn = this.root.querySelector(".ot-sheet-close");
 
             this.root.addEventListener("click", (event) => {
                 if (event.target.closest('[data-role="close"]')) { this.close(); }
             });
             document.addEventListener("keydown", (event) => {
-                if (event.key === "Escape" && !this.root.hidden) { this.close(); }
+                if (this.root.hidden) { return; }
+                if (event.key === "Escape") { this.close(); return; }
+                if (event.key === "Tab") {
+                    const items = Array.from(this.root.querySelectorAll('a[href], button:not([hidden]):not([disabled])'));
+                    if (!items.length) { return; }
+                    const first = items[0], last = items[items.length - 1];
+                    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+                    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+                }
             });
             if (this.listBtn) {
                 this.listBtn.addEventListener("click", () => {
@@ -525,16 +538,21 @@
         },
         open(card) {
             if (!this.root) { return; }
+            this.opener = document.activeElement;
+            this.request = (this.request || 0) + 1;
+            const request = this.request;
             this.card = card;
             this.render(card);
             this.root.hidden = false;
+            this.previousOverflow = document.body.style.overflow;
             document.body.style.overflow = "hidden";
+            if (this.closeBtn) { this.closeBtn.focus(); }
             // Enrich with the server copy (overview, rating, trailer) when we have an id.
             if (card.id) {
                 fetch(PATHS.movie + "/" + encodeURIComponent(card.id))
                     .then((response) => (response.ok ? response.json() : null))
                     .then((payload) => {
-                        if (payload && payload.ok && payload.movie && this.card && this.card.id === payload.movie.id) {
+                        if (payload && payload.ok && payload.movie && this.card && this.request === request && this.card.id === payload.movie.id) {
                             this.card = Object.assign({}, this.card, cardFromJSON(payload.movie));
                             this.render(this.card);
                         }
@@ -553,13 +571,38 @@
             (card.genres || []).slice(0, 4).forEach((genre) => facts.push(genre));
             if (card.series) { facts.push("Series"); }
             if (card.added) { facts.push("added " + card.added); }
-            this.facts.innerHTML = facts.map((fact) => "<span>" + safeText(fact, 40) + "</span>").join("");
+            this.facts.replaceChildren();
+            facts.forEach((fact) => {
+                const chip = document.createElement("span");
+                chip.textContent = safeText(fact, 40);
+                this.facts.appendChild(chip);
+            });
+            if (this.qualities && this.availability) {
+                this.qualities.replaceChildren();
+                const qualities = Array.from(new Set((card.qualities || []).filter(Boolean)));
+                if (!qualities.length && card.quality) { qualities.push(card.quality); }
+                qualities.slice(0, 8).forEach((quality) => {
+                    const chip = document.createElement("span");
+                    chip.textContent = safeText(String(quality).toUpperCase(), 24);
+                    this.qualities.appendChild(chip);
+                });
+                if (card.upcoming || card.release) {
+                    this.availability.textContent = "Coming soon. Open in Telegram to check availability.";
+                } else {
+                    const count = card.files > 0 ? card.files + (card.files === 1 ? " file indexed. " : " files indexed. ") : "";
+                    this.availability.textContent = count + (qualities.length ? "" : "Quality details aren't available here yet. ") +
+                        "Check Telegram for individual files, sizes and languages.";
+                }
+            }
             this.overview.textContent = card.overview || "Open the movie in the bot to stream or download it — every quality is listed there.";
             if (this.art) {
                 if (card.poster) { this.art.src = card.poster + (card.poster.indexOf("?") === -1 ? "?w=480" : "&w=480"); this.art.alt = safeText(card.title + " poster", 120); }
                 else { this.art.removeAttribute("src"); this.art.alt = ""; }
             }
-            if (this.play) { this.play.href = card.link || (CONFIG.open_url || "#"); }
+            if (this.play) {
+                this.play.href = card.link || (CONFIG.open_url || PATHS.searchPage);
+                this.play.textContent = card.link && card.link.indexOf("https://t.me/") === 0 ? "Open in Telegram" : "Browse catalogue";
+            }
             if (this.listBtn) {
                 const has = MyList.has(card.id);
                 this.listBtn.setAttribute("aria-pressed", has ? "true" : "false");
@@ -573,8 +616,9 @@
         close() {
             if (!this.root) { return; }
             this.root.hidden = true;
-            document.body.style.overflow = "";
+            document.body.style.overflow = this.previousOverflow || "";
             this.card = null;
+            if (this.opener && this.opener.isConnected) { this.opener.focus(); }
         }
     };
 
@@ -814,7 +858,7 @@
         if (document.documentElement.dataset.view === "mylist") {
             window.setTimeout(() => {
                 const rail = document.querySelector('[data-rail="mylist"]');
-                if (rail) { rail.scrollIntoView({ block: "start", behavior: "smooth" }); }
+                if (rail) { rail.scrollIntoView({ block: "start", behavior: REDUCED ? "auto" : "smooth" }); }
                 else { toast("My List is empty — tap ♡ on a poster to save it"); }
             }, 260);
         }

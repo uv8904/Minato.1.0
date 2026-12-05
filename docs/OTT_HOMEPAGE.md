@@ -227,3 +227,15 @@ error shapes and the registration order.
 | Storefront missing entirely | `OTT_HOME=True` and `info.py` imported (the routes log `OTT homepage ready at …`) |
 | `/` still shows JSON | `OTT_HOME_AT_ROOT=True` |
 | Old storefront HTML cached | bump the deploy (assets are versioned with `?v=`) or set `OTT_BROWSER_CACHE_TTL=0` |
+
+### Mobile navigation and movie details
+
+The Home and Search pages share a bottom navigation bar on smaller screens.
+**My List** opens the saved-titles rail on Home; the list is stored in the
+current browser, not synced between devices. Poster cards also have a visible
+**Details** button, including on touch screens. The detail sheet loads public
+catalogue data to show available qualities and the indexed file count. It
+links to Telegram for individual files, sizes and languages, which are not
+available in the public catalogue data. When a title has no details, the
+sheet falls back to the information already on the card. Escape closes the
+sheet and returns focus to the control that opened it.

@@ -120,7 +120,10 @@ INDEX_CAPTION = is_enabled(environ.get('SAVE_CAPTION', 'True'), True) # Save cap
 #Making it false will not save caption in db SO you can save some storage space
 
 
-PICS = (environ.get('PICS', 'https://graph.org/vTelegraphBot-08-29-30')).split()  # Sample pic
+PICS = (environ.get('PICS', 'https://graph.org/vTelegraphBot-08-29-30')).split()  # Other bot screens
+# /start has its own Wanda banner; PICS remains unchanged for other screens.
+# An absolute path makes the bundled banner work from any working directory.
+START_PICS = env_str('START_PIC', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'wanda_start.jpg')).split()
 NOR_IMG = environ.get("NOR_IMG", "https://graph.org/file/6e86ea65aeb5fc8ab8472-383f063d185e0df342.jpg")
 MELCOW_PHOTO = environ.get("MELCOW_PHOTO", "https://graph.org/file/3da6943698d9832d65e1f-64ceff21cf6121c3bb.jpg")
 SPELL_IMG = environ.get("SPELL_IMG", "https://graph.org/file/5c07ed7076cce434a6147-8731b76b6031d4512f.jpg")
@@ -655,7 +658,7 @@ REACTIONS = ["🤝", "😇", "🤗", "😍", "👍", "🎅", "😐", "🥰", "�
 #   anim:<file_id|url> / photo:<...> / video:<file_id> -> forced type
 #   off                              -> disable the flash completely
 # ============================
-START_EMOJI = environ.get('START_EMOJI', '🌿')
+START_EMOJI = environ.get('START_EMOJI', '🔮')
 
 # Sticker/GIF shown by /alive (same value formats as START_EMOJI).
 ALIVE_STICKER = environ.get('ALIVE_STICKER', 'sticker:CAACAgIAAxkBAAEBVAlmCYqbLub_o5pVUOEwbqhV8kRytgACRBkAAgjh2UlSqev16oISqB4E')

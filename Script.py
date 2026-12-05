@@ -1,63 +1,35 @@
 class script(object):
-    START_TXT = """<b>🌿 ᴡᴇʟᴄᴏᴍᴇ ᴛᴏ ᴍɪɴᴀᴛᴏᴠᴇʀsᴇ 🌿</b>
+    START_TXT = """<b>🔮 WANDA 2.0</b>
+<i>Your movie universe, one search away.</i>
 
-<b>ʜᴇʏ {}, {} 👋</b>
+Hey {}, welcome in! ✨
 
-<b>⚡ ɪ ᴀᴍ <a href=https://t.me/{}>{}</a> - ᴛʜᴇ ᴊɪᴏʜᴏᴛsᴛᴀʀ ʟᴇᴠᴇʟ ᴍᴏᴠɪᴇ ᴜɴɪᴠᴇʀsᴇ</b>
+<b>What are we watching today?</b>
+Send a movie or series name to search, or explore what's new below.
 
-<blockquote>
-📦 <b>{} Files</b> | 👥 <b>{} Users</b> | 🎬 <b>{} Groups</b>
-⚡ <b>Superfast 0.5s Search</b> | 🤖 <b>AI Spell Fix</b> | 🔔 <b>Notify When Uploaded</b>
-</blockquote>
+<blockquote>🎬 Discover titles  ·  🍿 Find your next watch</blockquote>"""
 
-<b>🔥 ᴛʀᴇɴᴅɪɴɢ ɴᴏᴡ:</b> {}
-<b>💡 ᴊᴜsᴛ ᴛʏᴘᴇ ᴀɴʏ ᴍᴏᴠɪᴇ ɴᴀᴍᴇ - ɪ'ʟʟ ғɪɴᴅ ɪᴛ ɪɴsᴛᴀɴᴛʟʏ ⚡</b>
-"""
+    GSTART_TXT = """<b>🔮 WANDA 2.0 has joined the chat</b>
 
+Hey {}, I'm <a href="https://t.me/{}">{}</a>.
+Send a movie or series name here to search the library. 🎬"""
 
-    GSTART_TXT = """<b>🌿 ᴍɪɴᴀᴛᴏᴠᴇʀsᴇ ɪs ʜᴇʀᴇ 🌿</b>
+    HELP_TXT = """<b>🔍 How to search</b>
 
-<b>ʜᴇʏ {},</b>
+Send a title in this chat or in a connected group.
 
-<b>😺 ɪ ᴀᴍ <a href=https://t.me/{}>{}</a> - ᴊɪᴏʜᴏᴛsᴛᴀʀ ʟᴇᴠᴇʟ ᴀᴜᴛᴏ-ғɪʟᴛᴇʀ</b>
+🎬 <b>Movie:</b> <code>Jawan 2023</code>
+📺 <b>Series:</b> <code>Dark S01</code>
+🗣 <b>Language:</b> <code>Dark Hindi</code>
 
-<blockquote>
-⚡ <b>0.5s Search</b> | 🤖 <b>AI Spell Fix</b> | 🔔 <b>Notify Me</b>
-📦 <b>50K+ Files</b> | 🎬 <b>Premium Streaming</b>
-</blockquote>
+Choose a result to see the available files. If you can't find a title, try a shorter spelling."""
 
-<b>💡 ᴊᴜsᴛ ᴛʏᴘᴇ ᴀɴʏ ᴍᴏᴠɪᴇ ɴᴀᴍᴇ ɪɴ ɢʀᴏᴜᴘ!</b>"""
+    ABOUT_TXT = """<b>🔮 About Wanda 2.0</b>
 
-    
-    HELP_TXT = """<b>
-    
-✨ ʜᴏᴡ ᴛᴏ ʀᴇǫᴜᴇꜱᴛ ᴅʀᴀᴍᴀꜱ & ᴍᴏᴠɪᴇꜱ ✨  
+I'm <a href="https://t.me/{}">{}</a>, your companion for finding movies and series in this bot's library.
 
-1️⃣ ꜱᴇᴀʀᴄʜ ᴛʜᴇ ᴄᴏʀʀᴇᴄᴛ ɴᴀᴍᴇ ᴏɴ ɢᴏᴏɢʟᴇ.  
-2️⃣ ꜱᴇɴᴅ ᴛʜᴇ ɴᴀᴍᴇ ɪɴ ᴛʜᴇ ɢʀᴏᴜᴘ.  
-3️⃣ ᴜꜱᴇ ᴛʜɪꜱ ꜰᴏʀᴍᴀᴛ:  
+Search by title, explore recently added titles, or add me to your group. ✨"""
 
-📌 ꜰᴏʀ ꜱᴇʀɪᴇꜱ:  
-➤ ᴅʀᴀᴍᴀ ɴᴀᴍᴇ + S01 (ꜰᴏʀ ꜱᴇᴀꜱᴏɴ 1, ᴄʜᴀɴɢᴇ ꜰᴏʀ ᴏᴛʜᴇʀꜱ)  
-
-📌 ꜰᴏʀ ʜɪɴᴅɪ ᴅʀᴀᴍᴀꜱ:  
-➤ ᴅʀᴀᴍᴀ ɴᴀᴍᴇ + ʜɪɴᴅɪ  
-
-📌 ꜰᴏʀ ᴍᴏᴠɪᴇꜱ:  
-➤ ᴍᴏᴠɪᴇ ɴᴀᴍᴇ + ʏᴇᴀʀ (ᴇx: ᴊᴏᴋᴇʀ 2019)  
-
-🚀 ꜰᴏʟʟᴏᴡ ᴛʜᴇꜱᴇ ꜱᴛᴇᴘꜱ!
-</b>"""
-
-    ABOUT_TXT = """<b>╭────[ ᴍʏ ᴅᴇᴛᴀɪʟs ]────⍟
-├⍟ Mʏ Nᴀᴍᴇ : <a href=https://t.me/{}>{}</a>
-├⍟ Dᴇᴠᴇʟᴏᴘᴇʀ : <a href={}>ᴏᴡɴᴇʀ</a> 
-├⍟ Lɪʙʀᴀʀʏ : <a href='https://docs.pyrogram.org/'>ᴘʏʀᴏɢʀᴀᴍ</a>
-├⍟ Lᴀɴɢᴜᴀɢᴇ : <a href='https://www.python.org/download/releases/3.0/'>ᴘʏᴛʜᴏɴ 𝟹</a> 
-├⍟ Dᴀᴛᴀʙᴀsᴇ : <a href='https://www.mongodb.com/'>ᴍᴏɴɢᴏ ᴅʙ</a> 
-├⍟ Bᴏᴛ Sᴇʀᴠᴇʀ : <a href='https://heroku.com/'>ʜᴇʀᴏᴋᴜ</a> 
-├⍟ Bᴜɪʟᴅ Sᴛᴀᴛᴜs : ᴠ1.4 [ ꜱᴛᴀʙʟᴇ ]
-╰───────────────⍟</b>"""
     RESTART_TXT = """
 <b>{} Bᴏᴛ Rᴇsᴛᴀʀᴛᴇᴅ !
 

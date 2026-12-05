@@ -2,7 +2,7 @@ import re
 import os
 import logging
 from info import (
-    BAD_WORDS, CLONE_CHILD_MODE, IS_VERIFY, LOG_CHANNEL, LONG_IMDB_DESCRIPTION, MAX_B_TN,
+    BAD_WORDS, CLONE_CHILD_MODE, CLONE_ENABLED, IS_VERIFY, LOG_CHANNEL, LONG_IMDB_DESCRIPTION, MAX_B_TN,
     MAX_LIST_ELM, TUTORIAL, TUTORIAL_2, TUTORIAL_3, is_valid_http_url,
     normalize_shortener_site,
 )
@@ -71,73 +71,25 @@ class temp(object):
 
 
 def start_buttons(trending=None):
-    """JioHotstar-level start keyboard with trending searches.
+    """A compact, mobile-friendly home keyboard; callbacks stay backwards compatible.
 
-    Green  -> main action
-    Blue   -> navigation / discovery
-    Red    -> premium / upgrade
-    trending: optional list of top search strings to show as quick-search buttons.
+    Discovery lives behind its own buttons rather than filling /start with
+    dynamic titles. ``trending`` remains accepted for existing callers.
     """
     buttons = [
-        [
-            green('➕ ᴀᴅᴅ ᴍᴇ ᴛᴏ ʏᴏᴜʀ ɢʀᴏᴜᴘ ➕', url=f'http://telegram.me/{temp.U_NAME}?startgroup=true')
-        ],
-        [
-            blue('🔥 Trending', callback_data='trendlist_home'),
-            blue('🎬 New Added', callback_data='newly_added'),
-            blue('⏳ Coming Soon', callback_data='comingsoon_home')
-        ],
-        [
-            blue('📚 ʜᴇʟᴘ', callback_data='help'),
-            blue('❤️ ᴀʙᴏᴜᴛ', callback_data='about'),
-            red('💎 ᴜᴘɢʀᴀᴅᴇ', callback_data='premium_info')
-        ],
-        [
-            blue('🔍 ᴛᴏᴘ sᴇᴀʀᴄʜɪɴɢ', callback_data='topsearch'),
-            blue('🎁 Refer & Earn', callback_data='reffff'),
-            blue('🌐 Website', url='https://t.me/{}'.format(temp.U_NAME) if temp.U_NAME else 'https://telegram.me/')
-        ]
+        [blue('🔍 How to Search', callback_data='wanda_search')],
+        [blue('🔥 Trending', callback_data='trendlist_home'),
+         blue('🎬 Recently Added', callback_data='newly_added')],
+        [blue('⏳ Coming Soon', callback_data='comingsoon_home'),
+         blue('💎 Premium', callback_data='premium_info')],
+        [blue('📖 Help', callback_data='help'),
+         blue('✨ About', callback_data='about')],
+        [blue('🎁 Refer & Earn', callback_data='reffff'),
+         green('➕ Add to Group', url=f'https://t.me/{temp.U_NAME}?startgroup=true')],
     ]
-
-    # Public cloning is the main action: one full-width row, above the normal
-    # group/search navigation. Clone workers themselves do not expose this again.
-    if not CLONE_CHILD_MODE:
+    # Keep the existing prominent clone action on the host, never on children.
+    if CLONE_ENABLED and not CLONE_CHILD_MODE:
         buttons.insert(0, [green('🚀 ᴄʀᴇᴀᴛᴇ ʏᴏᴜʀ ᴏᴡɴ ʙᴏᴛ — /clone', callback_data='clone_start')])
-
-    # Add trending searches as quick buttons (2 per row) - max 6
-    if trending:
-        clean = []
-        for t in trending[:6]:
-            if not t:
-                continue
-            s = str(t).strip()
-            if len(s) < 2 or len(s) > 25:
-                continue
-            # skip non-alphanumeric junk
-            if not re.match(r'^[a-zA-Z0-9 :\-]+$', s):
-                continue
-            clean.append(s)
-        # dedup preserving order
-        seen = set()
-        uniq = []
-        for x in clean:
-            lx = x.lower()
-            if lx not in seen:
-                seen.add(lx)
-                uniq.append(x)
-        clean = uniq[:6]
-        if clean:
-            for i in range(0, len(clean), 2):
-                row = []
-                for j in range(2):
-                    if i + j < len(clean):
-                        title = clean[i + j]
-                        short = title if len(title) <= 18 else title[:17] + '…'
-                        # callback to directly search this title
-                        row.append(blue(f'🔍 {short}', callback_data=f'trend_search#{title[:30]}'))
-                if row:
-                    buttons.append(row)
-
     return InlineKeyboardMarkup(buttons)
 
 
