@@ -552,3 +552,40 @@ p { margin: 0; }
 /* ------------------------- print / no-JS safety -------------------------- */
 @media print { .ot-nav, .ot-tabbar, .ot-hero-controls { display: none; } }
 noscript .ot-js-hint { display: block; padding: 14px 18px; margin: 0 0 18px; border-radius: 14px; background: var(--ot-surface); border: 1px solid var(--ot-line); color: var(--ot-muted); }
+
+/* Touch-friendly navigation and movie details */
+.ot-card-details {
+    align-self: flex-start; min-height: 44px; padding: 8px 2px;
+    color: #c6b2ff; background: transparent; border: 0;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.ot-card-details:hover { color: #fff; }
+.ot-card-details:focus-visible, .ot-tabbar a:focus-visible, .ot-sheet button:focus-visible,
+.ot-sheet a:focus-visible { outline: 2px solid #c6b2ff; outline-offset: 3px; }
+.ot-availability {
+    padding: 15px; border: 1px solid var(--ot-line); border-radius: 14px;
+    background: rgba(255, 255, 255, 0.035);
+}
+.ot-availability h3 { margin: 0 0 9px; font-size: 13px; }
+.ot-availability p { color: var(--ot-muted); font-size: 12px; line-height: 1.5; margin: 8px 0 0; }
+.ot-quality-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ot-quality-list span {
+    padding: 5px 9px; border-radius: 7px; color: #eee7ff;
+    background: rgba(153, 106, 255, 0.16); font-size: 11px; font-weight: 700;
+}
+.ot-tabbar a, .ot-tabbar button { min-height: 52px; justify-content: center; }
+.ot-tabbar span { font-size: 23px; line-height: 1; }
+.ot-tabbar .is-active { color: #d6c5ff; }
+@media (max-width: 720px) {
+    .ot-sheet-panel {
+        width: 100%; max-height: 90dvh; margin: 0; padding: 20px 18px calc(20px + env(safe-area-inset-bottom));
+        border-radius: 22px 22px 0 0; gap: 16px;
+    }
+    .ot-sheet-art { width: 100px; max-width: 100px; }
+    .ot-sheet-close { width: 44px; height: 44px; }
+    .ot-sheet-actions .ot-btn { min-height: 48px; }
+    .ot-sheet-actions .ot-btn-primary { width: 100%; justify-content: center; }
+}
+@media (max-width: 860px) {
+    .ot-toast { bottom: calc(90px + env(safe-area-inset-bottom)); }
+}

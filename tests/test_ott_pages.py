@@ -389,3 +389,44 @@ def test_cards_never_render_an_empty_href_without_a_bot_username(monkeypatch):
     assert embedded_json(html, "ott-config")["open_url"] == (
         str(getattr(info, "UPDATE_CHNL_LNK", "") or "https://telegram.org")
     )
+
+
+def test_mobile_navigation_and_details_are_on_both_pages(monkeypatch):
+    patch_catalog(monkeypatch)
+    home = render_home({})
+    saved = render_home({"view": "mylist"})
+    search = render_search({"query": "jawan"})
+    for html in (home, search):
+        assert 'aria-label="Quick navigation"' in html
+        assert 'href="/home?view=mylist"' in html
+        assert 'class="ot-card-details"' in html
+        assert 'id="otSheetQualities"' in html
+        assert 'id="otSheetAvailability"' in html
+        assert 'Open in Telegram</a>' in html
+    assert 'href="/home" class="is-active" aria-current="page"' in home
+    assert 'href="/home?view=mylist" class="is-active" aria-current="page"' in saved
+    assert 'href="/search" class="is-active" aria-current="page"' in search
+
+
+def test_movie_detail_preserves_series_and_public_quality_data(monkeypatch):
+    catalog = ott_catalog.Catalog([{
+        "_id": "example-2024", "title": "Example", "year": 2024,
+        "is_series": True, "qualities": ["1080p", "720p"], "file_total": 3,
+        "file_ids": ["private-id"], "file_names": ["private-name"],
+    }], bot_username=BOT)
+
+    async def fake_catalog():
+        return catalog, []
+
+    async def fake_meta(_ids):
+        return {"example-2024": {"overview": "An example show."}}
+
+    monkeypatch.setattr(ott_catalog, "build_home_catalog", fake_catalog)
+    monkeypatch.setattr(ott_catalog, "load_metas", fake_meta)
+    detail = asyncio.run(ott_catalog.cached_movie("example-2024"))
+    assert detail["is_series"] is True
+    assert detail["qualities"] == ["1080p", "720p"]
+    assert detail["files"] == 3
+    assert detail["overview"] == "An example show."
+    assert "file_ids" not in detail and "file_names" not in detail
+    assert asyncio.run(ott_catalog.cached_movie("missing")) is None
