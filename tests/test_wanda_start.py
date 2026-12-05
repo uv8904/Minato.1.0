@@ -13,11 +13,11 @@ def test_home_keyboard_is_compact_and_uses_real_callbacks(monkeypatch):
     monkeypatch.setattr(utils.temp, "U_NAME", "WandaBot")
     monkeypatch.setattr(utils, "CLONE_ENABLED", False)
     buttons = utils.start_buttons(["Jawan", "Fake trending title"]).inline_keyboard
-    assert len(buttons) == 5
-    assert buttons[0][0].callback_data == "wanda_search"
+    assert len(buttons) == 7
+    assert buttons[0][0].callback_data == "menu:search"
     callbacks = {b.callback_data for row in buttons for b in row if b.callback_data}
-    assert callbacks == {"wanda_search", "trendlist_home", "newly_added", "comingsoon_home", "premium_info", "help", "about", "reffff"}
-    assert buttons[-1][-1].url == "https://t.me/WandaBot?startgroup=true"
+    assert callbacks == {"menu:search", "menu:trending", "menu:latest", "menu:top", "menu:series", "menu:genres", "menu:settings", "menu:about", "comingsoon_home", "premium_info", "reffff"}
+    assert buttons[-1][0].url == "https://t.me/WandaBot?startgroup=true"
     assert all(len(row) <= 2 for row in buttons)
 
 

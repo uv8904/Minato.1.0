@@ -1,13 +1,14 @@
 class script(object):
     START_TXT = """<b>🔮 WANDA 2.0</b>
-<i>Your movie universe, one search away.</i>
+<i>Find movies &amp; series, one search away.</i>
+─────────────────
+Hey {}, welcome in!
 
-Hey {}, welcome in! ✨
+🔍 Send a movie or series name to search, or explore the library below.
 
-<b>What are we watching today?</b>
-Send a movie or series name to search, or explore what's new below.
-
-<blockquote>🎬 Discover titles  ·  🍿 Find your next watch</blockquote>"""
+<i>Online · Fast search · Clean results</i>
+─────────────────
+<i>Wanda 2.0 · /help</i>"""
 
     GSTART_TXT = """<b>🔮 WANDA 2.0 has joined the chat</b>
 
