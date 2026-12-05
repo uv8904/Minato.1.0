@@ -238,7 +238,6 @@
                                 {% if c.upcoming %}Coming{% if c.release_label %} · {{ c.release_label | e }}{% endif %}
                                 {% else %}{{ c.year or '' }}{% if c.quality_label %} · {{ c.quality_label | e }}{% elif c.quality %} · {{ c.quality | upper | e }}{% endif %}{% if c.rating %} · ★ {{ c.rating }}{% endif %}{% endif %}
                             </p>
-                            <button class="ot-card-details" type="button" data-role="info" aria-label="Details for {{ c.title | e }}">Details <span aria-hidden="true">↗</span></button>
                         </div>
                     </article>
                     {% endfor %}
@@ -276,12 +275,12 @@
     </div>
 </footer>
 
-<!-- Mobile navigation is shared with search. My List lives on this device. -->
+<!-- ======================== mobile tab bar ======================== -->
 <nav class="ot-tabbar" aria-label="Quick navigation">
-    <a href="{{ home_path | e }}" {% if view != 'mylist' %}class="is-active" aria-current="page"{% endif %}><span aria-hidden="true">⌂</span>Home</a>
-    <a href="{{ search_path | e }}"><span aria-hidden="true">⌕</span>Search</a>
-    <a href="{{ home_path | e }}?view=mylist" {% if view == 'mylist' %}class="is-active" aria-current="page"{% endif %}><span aria-hidden="true">♡</span>My List</a>
-    <a href="{{ open_url | e }}" target="_blank" rel="noopener"><span aria-hidden="true">✈</span>Bot</a>
+    <a href="{{ home_path | e }}" class="is-active"><span aria-hidden="true">🏠</span>Home</a>
+    <a href="{{ search_path | e }}"><span aria-hidden="true">🔍</span>Search</a>
+    <button type="button" data-role="scroll-mylist"><span aria-hidden="true">❤️</span>My List</button>
+    <a href="{{ open_url | e }}" target="_blank" rel="noopener"><span aria-hidden="true">✈️</span>Bot</a>
 </nav>
 
 <!-- ======================== detail sheet ======================== -->
@@ -294,16 +293,11 @@
             <h2 id="otSheetTitle">—</h2>
             <div class="ot-sheet-facts" id="otSheetFacts"></div>
             <p class="ot-sheet-overview" id="otSheetOverview"></p>
-            <section class="ot-availability" aria-labelledby="otAvailabilityTitle">
-                <h3 id="otAvailabilityTitle">Available versions</h3>
-                <div class="ot-quality-list" id="otSheetQualities"></div>
-                <p id="otSheetAvailability" role="status"></p>
-            </section>
             <div class="ot-sheet-actions">
-                <a class="ot-btn ot-btn-primary" id="otSheetPlay" href="#" target="_blank" rel="noopener">Open in Telegram</a>
+                <a class="ot-btn ot-btn-primary" id="otSheetPlay" href="#" target="_blank" rel="noopener">Play in Telegram</a>
                 <button class="ot-btn ot-btn-ghost" id="otSheetList" type="button" aria-pressed="false">Add to My List</button>
                 <button class="ot-btn ot-btn-ghost" id="otSheetTrailer" type="button" hidden>Play trailer</button>
-                <a class="ot-btn ot-btn-ghost" id="otSheetSearch" href="#">Search this title</a>
+                <a class="ot-btn ot-btn-ghost" id="otSheetSearch" href="#">More like this</a>
             </div>
         </div>
     </div>
