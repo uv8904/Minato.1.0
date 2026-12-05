@@ -28,9 +28,9 @@ from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQ
 from info import (
     ADMINS, AUTH_REQ_CHANNELS, BIN_CHANNEL, CUSTOM_FILE_CAPTION, DELETE_TIME, EMOJI_MODE,
     GRP_LNK, IS_VERIFY, LANGUAGES, LOG_CHANNEL, MAX_B_TN, MSG_ALRT, MULTIPLE_DB,
-    NO_RESULTS_MSG, OWNER_LNK, OWNER_UPI_ID, START_PICS, QR_CODE, QUALITIES, REACTIONS,
+    NO_RESULTS_MSG, OWNER_LNK, OWNER_UPI_ID, PICS, QR_CODE, QUALITIES, REACTIONS,
     REQST_CHANNEL, SEASONS, STAR_PREMIUM_PLANS, SUBSCRIPTION, SUPPORT_CHAT_ID,
-    UPDATE_CHNL_LNK, URL, is_valid_http_url,
+    UPDATE_CHNL_LNK, URL,
 )
 from Script import script
 from pyrogram.errors.exceptions.bad_request_400 import MediaEmpty, PhotoInvalidDimensions, WebpageMediaEmpty
@@ -144,12 +144,7 @@ async def pm_text(bot, message):
                 pass
     if content.startswith(("#")):
         return
-    if len(content) >= 100:
-        return await message.reply_text("Please send a shorter title (under 100 characters).")
-    try:
-        await bot.send_chat_action(message.chat.id, enums.ChatAction.TYPING)
-    except Exception:
-        pass
+    # --- Debug: always log PM request path ---
     try:
         await mdb.update_top_messages(user_id, content)
     except Exception as e:
@@ -161,16 +156,20 @@ async def pm_text(bot, message):
         logger.warning(f"pm_text: pm_search_status failed: {e}, fallback to True")
         pm_search = True
     # Log for debugging normal vs admin
-    logger.info("PM search from user %s; enabled=%s", user_id, pm_search)
+    logger.info(f"PM request from {user_id} ({user}): '{content[:40]}' pm_search={pm_search}")
     if pm_search:
         try:
             await auto_filter(bot, message)
         except Exception as e:
-            logger.error("PM search failed for user %s (%s)", user_id, type(e).__name__)
+            logger.exception(f"pm_text: auto_filter crashed for {user_id} query '{content}': {e}")
             try:
-                await message.reply_text("<b>Something went wrong.</b> Please try again.", parse_mode=enums.ParseMode.HTML)
+                await message.reply_text(f"<b>⚠️ Search failed, try again.\n<code>{e}</code></b>", parse_mode=enums.ParseMode.HTML)
             except Exception:
-                logger.warning("Could not send PM search error")
+                pass
+            try:
+                await bot.send_message(chat_id=LOG_CHANNEL, text=f"<b>#PM_ERROR\n👤 {user} ({user_id})\n💬 {content}\n❌ {e}</b>")
+            except Exception:
+                pass
     else:
         try:
             grp_link = GRP_LNK if GRP_LNK and GRP_LNK.startswith("http") else "https://t.me/movie_requestss_group"
@@ -196,13 +195,21 @@ async def refercall(bot, query):
             'invite link', url=f'https://telegram.me/share/url?url=https://t.me/{bot.me.username}?start=reff_{query.from_user.id}&text=Hello%21%20Experience%20a%20bot%20that%20offers%20a%20vast%20library%20of%20unlimited%20movies%20and%20series.%20%F0%9F%98%83'),
         InlineKeyboardButton(
             f'⏳ {points}', callback_data='ref_point'),
-        InlineKeyboardButton('🏠 Home', callback_data='start')
+        InlineKeyboardButton('Back', callback_data='premium_info')
     ]]
     reply_markup = InlineKeyboardMarkup(btn)
-    await _edit_start_panel(
-        query.message,
-        text=f'Your referral link:\n\nhttps://t.me/{bot.me.username}?start=reff_{query.from_user.id}\n\nShare it with friends to earn referral points.',
+    try:
+        await bot.edit_message_media(
+            query.message.chat.id,
+            query.message.id,
+            InputMediaPhoto("https://graph.org/file/1a2e64aee3d4d10edd930.jpg")
+        )
+    except Exception as e:    
+        pass
+    await query.message.edit_text(
+        text=f'Hay Your refer link:\n\nhttps://t.me/{bot.me.username}?start=reff_{query.from_user.id}\n\nShare this link with your friends, Each time they join,  you will get 10 refferal points and after 100 points you will get 1 month premium subscription.',
         reply_markup=reply_markup,
+        parse_mode=enums.ParseMode.HTML
     )
     await query.answer()
 
@@ -309,7 +316,7 @@ async def can_access_locked(user_id: int, locked_doc) -> bool:
     return await is_user_unlocked(user_id, locked_doc)
 
 
-async def build_search_buttons(key, files, offset, next_offset, total_results, req_user_id, settings, sort_by="newest", with_catalog=False):
+async def build_search_buttons(key, files, offset, next_offset, total_results, req_user_id, settings, sort_by="newest"):
     """Keyboard for one page of auto-filter results.
 
     The top rows keep the PM/send shortcuts, existing quality/language/season
@@ -384,9 +391,6 @@ async def build_search_buttons(key, files, offset, next_offset, total_results, r
 
         btn.append([back_btn, page_btn, next_btn])
 
-    if with_catalog and len(f"menu:q:{key}".encode("utf-8")) <= 64:
-        btn.append([blue("🎬 Browse title cards", callback_data=f"menu:q:{key}"),
-                    blue("🔍 New search", callback_data="menu:search")])
     return btn
 
 
@@ -455,7 +459,6 @@ async def _display_search_query(query, key, search):
         req_user_id=query.from_user.id,
         settings=settings,
         sort_by=sort_by,
-        with_catalog=getattr(query.message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
     await show_search_buttons(query, btn)
     await query.answer()
@@ -501,7 +504,6 @@ async def next_page(bot, query):
         req_user_id=int(req),
         settings=settings,
         sort_by=sort_by,
-        with_catalog=getattr(query.message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
 
     await show_search_buttons(query, btn)
@@ -662,7 +664,6 @@ async def filter_qualities_cb_handler(client: Client, query: CallbackQuery):
         req_user_id=req,
         settings=settings,
         sort_by=SORTS.get(key, "newest"),
-        with_catalog=getattr(query.message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
 
     await show_search_buttons(query, btn)
@@ -743,7 +744,6 @@ async def filter_languages_cb_handler(client: Client, query: CallbackQuery):
         req_user_id=req,
         settings=settings,
         sort_by=SORTS.get(key, "newest"),
-        with_catalog=getattr(query.message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
 
     await show_search_buttons(query, btn)
@@ -819,7 +819,6 @@ async def filter_seasons_cb_handler(client: Client, query: CallbackQuery):
         req_user_id=req,
         settings=settings,
         sort_by=SORTS.get(key, "newest"),
-        with_catalog=getattr(query.message.chat, "type", None) == enums.ChatType.PRIVATE,
     )
 
     await show_search_buttons(query, btn)
@@ -1063,20 +1062,9 @@ async def _request_channel_invite(client):
     return _REQST_INVITE["url"] or UPDATE_CHNL_LNK
 
 
-async def _edit_start_panel(message, text, reply_markup):
-    """Edit a media caption or the text-only fallback, without changing media."""
-    if getattr(message, "photo", None):
-        return await message.edit_caption(caption=text, reply_markup=reply_markup, parse_mode=enums.ParseMode.HTML)
-    return await message.edit_text(text=text, reply_markup=reply_markup, parse_mode=enums.ParseMode.HTML,
-                                   disable_web_page_preview=True)
-
-
 @Client.on_callback_query()
 async def cb_handler(client: Client, query: CallbackQuery):
     DreamxData = query.data
-    if query.data and query.data.startswith("menu:"):
-        from dreamxbotz.util.wanda_menu import handle_menu
-        return await handle_menu(client, query)
     if query.data == "close_data":
         try:
             user = query.message.reply_to_message.from_user.id
@@ -1833,55 +1821,81 @@ async def cb_handler(client: Client, query: CallbackQuery):
         await query.answer(text=script.SINFO, show_alert=True)
 
     elif query.data == "start":
-        caption = script.START_TXT.format(query.from_user.mention)
-        markup = start_buttons()
-        if getattr(query.message, "photo", None) and START_PICS:
-            try:
-                await client.edit_message_media(
-                    query.message.chat.id, query.message.id,
-                    InputMediaPhoto(random.choice(START_PICS), caption=caption, parse_mode=enums.ParseMode.HTML),
-                    reply_markup=markup,
-                )
-            except Exception:
-                await _edit_start_panel(query.message, caption, markup)
+        reply_markup = start_buttons()
+        current_time = datetime.now(pytz.timezone(TIMEZONE))
+        curr_time = current_time.hour        
+        if curr_time < 12:
+            gtxt = "ɢᴏᴏᴅ ᴍᴏʀɴɪɴɢ 🌞" 
+        elif curr_time < 17:
+            gtxt = "ɢᴏᴏᴅ ᴀғᴛᴇʀɴᴏᴏɴ 🌓" 
+        elif curr_time < 21:
+            gtxt = "ɢᴏᴏᴅ ᴇᴠᴇɴɪɴɢ 🌘"
         else:
-            await _edit_start_panel(query.message, caption, markup)
-        await query.answer()
-
-    elif query.data == "wanda_search":
-        await query.answer("Send a movie or series name in this chat to search.", show_alert=True)
+            gtxt = "ɢᴏᴏᴅ ɴɪɢʜᴛ 🌑"
+        try:
+            await client.edit_message_media(
+                query.message.chat.id, 
+                query.message.id, 
+                InputMediaPhoto(random.choice(PICS))
+            )
+        except Exception as e:    
+            pass
+        await query.message.edit_text(
+            text=script.START_TXT.format(query.from_user.mention, gtxt, temp.U_NAME, temp.B_NAME),
+            reply_markup=reply_markup,
+            parse_mode=enums.ParseMode.HTML
+        )
+        await query.answer(MSG_ALRT)
 
     elif query.data == "donation":
-        rows = []
-        if is_valid_http_url(OWNER_LNK):
-            rows.append([green('💬 Contact owner', url=OWNER_LNK)])
-        if is_valid_http_url(QR_CODE):
-            rows.append([blue('📷 Open QR code', url=QR_CODE)])
-        rows.append([blue('← Back', callback_data='about')])
-        upi = str(OWNER_UPI_ID or '').strip()
-        details = f"UPI ID: <code>{html.escape(upi)}</code>" if re.fullmatch(r'[A-Za-z0-9._-]+@[A-Za-z0-9.-]+', upi) else "Donation details are not configured yet."
-        await _edit_start_panel(query.message, "<b>💝 Support the bot</b>\n\n" + details, InlineKeyboardMarkup(rows))
-        await query.answer()
+        buttons = [[
+                green('🌲 Sᴇɴᴅ Dᴏɴᴀᴛᴇ Sᴄʀᴇᴇɴsʜᴏᴛ Hᴇʀᴇ', url=OWNER_LNK)
+            ],[
+                blue('⇍ ʙᴀᴄᴋ ⇏', callback_data='about')
+            ]]
+        reply_markup = InlineKeyboardMarkup(buttons)
+        await query.message.edit_text(text="● ◌ ◌")
+        await query.message.edit_text(text="● ● ◌")
+        await query.message.edit_text(text="● ● ●")
+        reply_markup = InlineKeyboardMarkup(buttons)
+        await client.edit_message_media(
+            query.message.chat.id, 
+            query.message.id, 
+            InputMediaPhoto('https://graph.org/file/99eebf5dbe8a134f548e0.jpg')
+        )
+        await query.message.edit_text(
+            text=script.DREAMXBOTZ_DONATION.format(query.from_user.mention, QR_CODE, OWNER_UPI_ID),
+            reply_markup=reply_markup,
+            parse_mode=enums.ParseMode.HTML
+        )
 
     elif query.data == "help":
         buttons = [[
             blue('🏠 ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ', callback_data='start')
         ]]
         reply_markup = InlineKeyboardMarkup(buttons)
-        await _edit_start_panel(query.message, script.HELP_TXT, reply_markup)
-        await query.answer()
+        await query.message.edit_text(
+            text=script.HELP_TXT, 
+            reply_markup=reply_markup,
+            parse_mode=enums.ParseMode.HTML
+        )
 
     elif query.data == "about":
-        buttons = [[blue('📜 Disclaimer', callback_data='disclaimer'), blue('👨‍💻 Source', callback_data='source')],
-                   [blue('💝 Support', callback_data='donation')],
-                   [blue('🏠 Back to Home', callback_data='start')]]
+        buttons = [[
+            red('⚠️ ᴅɪꜱᴄʟᴀɪᴍᴇʀ', callback_data='disclaimer'),
+            blue('👨‍💻 ꜱᴏᴜʀᴄᴇ ᴏᴡɴᴇʀ', callback_data='source'),
+        ],[
+            green('💝 ᴅᴏɴᴀᴛɪᴏɴ', callback_data='donation'), 
+        ],[
+            blue('🏠 ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ', callback_data='start')
+        ]]
         reply_markup = InlineKeyboardMarkup(buttons)
-        about = script.ABOUT_TXT.format(
-            html.escape(str(temp.U_NAME or ""), quote=True),
-            html.escape(str(temp.B_NAME or "Wanda 2.0")),
+        await query.message.edit_text(
+            text=script.ABOUT_TXT.format(temp.U_NAME, temp.B_NAME, OWNER_LNK),
+            reply_markup=reply_markup,
+            disable_web_page_preview=True,
+            parse_mode=enums.ParseMode.HTML
         )
-        await _edit_start_panel(query.message, about, reply_markup)
-        await query.answer()
 
     elif query.data == "give_trial":
         try:
@@ -1918,10 +1932,16 @@ async def cb_handler(client: Client, query: CallbackQuery):
 
 
     elif query.data == "source":
-        buttons = [[InlineKeyboardButton('📂 Source code', url='https://github.com/uv8904/Minato.1.0')],
-                   [blue('← Back', callback_data='about')]]
-        await _edit_start_panel(query.message, "<b>👨‍💻 Source code</b>\n\nExplore the project on GitHub.", InlineKeyboardMarkup(buttons))
-        await query.answer()
+        buttons = [[
+            InlineKeyboardButton('ꜱᴏᴜʀᴄᴇ ᴏᴡɴᴇʀ', url='https://dvl_naruto_06'),
+            InlineKeyboardButton('⇋ ʙᴀᴄᴋ ⇋', callback_data='about')
+        ]]
+        reply_markup = InlineKeyboardMarkup(buttons)
+        await query.message.edit_text(
+            text=script.SOURCE_TXT,
+            reply_markup=reply_markup,
+            parse_mode=enums.ParseMode.HTML
+        )
 
     elif query.data == "ref_point":
         points = await referdb.get_refer_points(query.from_user.id)
@@ -1932,8 +1952,11 @@ async def cb_handler(client: Client, query: CallbackQuery):
                     InlineKeyboardButton("⇋ ʙᴀᴄᴋ ⇋", callback_data="about")
                   ]]
             reply_markup = InlineKeyboardMarkup(btn)
-            await _edit_start_panel(query.message, script.DISCLAIMER_TXT, reply_markup)
-            await query.answer()
+            await query.message.edit_text(
+                text=(script.DISCLAIMER_TXT),
+                reply_markup=reply_markup,
+                parse_mode=enums.ParseMode.HTML 
+            )
 
     elif query.data == "premium_info":
         try:
@@ -1946,19 +1969,12 @@ async def cb_handler(client: Client, query: CallbackQuery):
                 blue('🏠 ʙᴀᴄᴋ ᴛᴏ ʜᴏᴍᴇ', callback_data='start')
             ]]
             reply_markup = InlineKeyboardMarkup(btn)                        
-            if getattr(query.message, "photo", None):
-                try:
-                    await client.edit_message_media(
-                        chat_id=query.message.chat.id,
-                        message_id=query.message.id,
-                        media=InputMediaPhoto(media=SUBSCRIPTION, caption=script.BPREMIUM_TXT, parse_mode=enums.ParseMode.HTML),
-                        reply_markup=reply_markup
-                    )
-                except Exception:
-                    await _edit_start_panel(query.message, script.BPREMIUM_TXT, reply_markup)
-            else:
-                await _edit_start_panel(query.message, script.BPREMIUM_TXT, reply_markup)
-            await query.answer()
+            await client.edit_message_media(
+                chat_id=query.message.chat.id,
+                message_id=query.message.id,
+                media=InputMediaPhoto(media=SUBSCRIPTION, caption=script.BPREMIUM_TXT, parse_mode=enums.ParseMode.HTML),
+                reply_markup=reply_markup
+            )
         except Exception as e:
             logging.exception("Exception in 'premium_info' callback")
 
@@ -2170,11 +2186,6 @@ async def auto_filter(client, msg, spoll=False, _spell_depth=0):
                 # are not searches. The old code searched "" which matches
                 # EVERY file and handed out random results.
                 return
-            # Respond before database/premium lookups, so slow searches never feel dead.
-            m = await message.reply_text(
-                f'<b>🔍 Searching…</b>\n<code>{html.escape(display_search)}</code>',
-                reply_to_message_id=message.id, parse_mode=enums.ParseMode.HTML,
-            )
             # ===== Premium Exclusive Early Access gate =====
             # Check BEFORE any heavy search: if this query is premium-locked and
             # the user is not premium/admin/shortlink-verified → lock screen
@@ -2189,16 +2200,16 @@ async def auto_filter(client, msg, spoll=False, _spell_depth=0):
                         # premium / admin / verified user -> allow, badge later
                         premium_lock_doc = locked_doc
                     else:
+                        m = await message.reply_text(f'**🔎 sᴇᴀʀᴄʜɪɴɢ** `{display_search}`', reply_to_message_id=message.id)
                         await show_premium_lock(client, message, locked_doc, progress_msg=m)
                         return
             except Exception as e:
                 logger.debug(f"premium gate check failed: {e}")
-            try:
-                files, offset, total_results = await get_search_results(message.chat.id, search, offset=0, filter=True)
-            except Exception as exc:
-                logger.error("Search backend failed (%s)", type(exc).__name__)
-                await m.edit_text("<b>Something went wrong.</b> Please try again.", parse_mode=enums.ParseMode.HTML)
-                return
+            m, search_result = await asyncio.gather(
+                message.reply_text(f'**🔎 sᴇᴀʀᴄʜɪɴɢ** `{display_search}`', reply_to_message_id=message.id),
+                get_search_results(message.chat.id, search, offset=0, filter=True),
+            )
+            files, offset, total_results = search_result
             settings = await get_settings(message.chat.id)
             if not files:
                 if settings["spell_check"] and _spell_depth < 2:
@@ -2215,7 +2226,7 @@ async def auto_filter(client, msg, spoll=False, _spell_depth=0):
                             is_misspelled = None
                     if is_misspelled:
                         head = '𝐀𝐈 𝐒𝐔𝐆𝐆𝐄𝐒𝐓𝐄𝐃 ✅' if fixed_by_ai else '🪄 SPELLING FIXED'
-                        await ai_sts.edit(f'{head} ➜ <code>{html.escape(str(is_misspelled))}</code>\n🔍 Searching for it...', parse_mode=enums.ParseMode.HTML)
+                        await ai_sts.edit(f'{head} ➜ <code>{is_misspelled}</code>\n🔍 Searching for it...')
                         message.text = is_misspelled
                         await ai_sts.delete()
                         return await auto_filter(client, message, _spell_depth=_spell_depth + 1)
@@ -2246,8 +2257,7 @@ async def auto_filter(client, msg, spoll=False, _spell_depth=0):
         next_offset=offset,
         total_results=total_results,
         req_user_id=req,
-        settings=settings,
-        with_catalog=getattr(message.chat, "type", None) == enums.ChatType.PRIVATE,
+        settings=settings
     )
 
     imdb = await get_poster(search, file=(files[0]).file_name) if settings["imdb"] else None
@@ -2371,10 +2381,7 @@ async def advantage_spell_chok(client, message):
 
     if not db_titles and not movies:
         # Truly nothing close - old no-results screen (with Google button).
-        keyboard = notify_keyboard(key, user, search)
-        if getattr(message.chat, "type", None) == enums.ChatType.PRIVATE:
-            keyboard.inline_keyboard.append([blue("🔍 Search again", callback_data="menu:search")])
-        k = await message.reply_text(text=f'<b>🔍 No results found for “{html.escape(search[:100])}”.</b>\n\nTry the full title, add the year, or check spelling.', reply_markup=keyboard, parse_mode=enums.ParseMode.HTML)
+        k = await message.reply_text(text=script.I_CUDNT.format(search), reply_markup=notify_keyboard(key, user, search))
         delete_later(60, k, message)
         return
 
@@ -2388,8 +2395,6 @@ async def advantage_spell_chok(client, message):
     for movie in movies[:5]:
         buttons.append([blue(movie.get('title'), callback_data=f"spol#{movie.movieID}#{user}")])
     buttons += notify_rows(key, user, search)
-    if getattr(message.chat, "type", None) == enums.ChatType.PRIVATE:
-        buttons.append([blue("🔍 Search again", callback_data="menu:search")])
     buttons.append([red("🚫 ᴄʟᴏsᴇ 🚫", callback_data='close_data')])
-    d = await message.reply_text(text=f'<b>🔍 No results found for “{html.escape(search[:100])}”.</b>\n\nTry the full title, add the year, or check spelling.\n\n<b>Did you mean:</b>', reply_markup=InlineKeyboardMarkup(buttons), reply_to_message_id=message.id, parse_mode=enums.ParseMode.HTML)
+    d = await message.reply_text(text=script.CUDNT_FND, reply_markup=InlineKeyboardMarkup(buttons), reply_to_message_id=message.id)
     delete_later(60, d, message)

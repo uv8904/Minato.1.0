@@ -1323,7 +1323,6 @@ async def cached_movie(movie_id: str) -> Optional[Dict[str, Any]]:
             "qualities": card.get("qualities"),
             "poster_url": "meta" if card.get("has_poster") else None,
             "file_total": card.get("files"),
-            "is_series": card.get("is_series"),
         },
         meta,
         bot_username=_bot_username(),

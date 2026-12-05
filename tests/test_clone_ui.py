@@ -9,7 +9,6 @@ import utils
 
 def test_clone_button_is_first_full_width_action(monkeypatch):
     monkeypatch.setattr(utils, "CLONE_CHILD_MODE", False)
-    monkeypatch.setattr(utils, "CLONE_ENABLED", True)
     monkeypatch.setattr(utils.temp, "U_NAME", "SampleBot")
 
     keyboard = utils.start_buttons()
@@ -22,7 +21,6 @@ def test_clone_button_is_first_full_width_action(monkeypatch):
 
 def test_clone_of_a_clone_does_not_show_a_clone_button(monkeypatch):
     monkeypatch.setattr(utils, "CLONE_CHILD_MODE", True)
-    monkeypatch.setattr(utils, "CLONE_ENABLED", True)
     monkeypatch.setattr(utils.temp, "U_NAME", "SampleBot")
 
     keyboard = utils.start_buttons()
