@@ -24,7 +24,7 @@ from urllib.parse import quote_plus
 from pyrogram.errors import FloodWait, InputUserDeactivated, PeerIdInvalid, UserIsBlocked
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-from info import OWNER_LNK, TITLE_NOTIFY, TITLE_NOTIFY_TTL_DAYS
+from info import OWNER_LNK, TITLE_NOTIFY, TITLE_NOTIFY_TTL_DAYS, is_valid_http_url
 from dreamxbotz.util.buttons import blue, green, red
 
 logger = logging.getLogger(__name__)
@@ -153,15 +153,17 @@ def notify_rows(search_key, user_id, search_text=""):
     suggestion list in plugins/pmfilter.py).
     """
     google = f"https://www.google.com/search?q={quote_plus(search_text or '')}"
+    links = []
+    # An optional, empty or malformed OWNER_LNK must not invalidate the whole
+    # no-results message. Never replace it with an unrelated contact.
+    owner_link = (OWNER_LNK or "").strip()
+    if is_valid_http_url(owner_link):
+        links.append(blue("📮 ʀᴇǫᴜᴇꜱᴛ ᴍᴏᴠɪᴇ ᴛᴏ ᴏᴡɴᴇʀ", url=owner_link))
+    links.append(blue("🔍 ɢᴏᴏɢʟᴇ ꜱᴘᴇʟʟɪɴɢ", url=google))
     return [
-        [
-            green("🔔 ɴᴏᴛɪꜰʏ ᴍᴇ ᴡʜᴇɴ ᴜᴘʟᴏᴀᴅᴇᴅ",
-                  callback_data=f"notify#{search_key}#{user_id}"),
-        ],
-        [
-            blue("📮 ʀᴇǫᴜᴇꜱᴛ ᴍᴏᴠɪᴇ ᴛᴏ ᴏᴡɴᴇʀ", url=OWNER_LNK),
-            blue("🔍 ɢᴏᴏɢʟᴇ ꜱᴘᴇʟʟɪɴɢ", url=google),
-        ],
+        [green("🔔 ɴᴏᴛɪꜰʏ ᴍᴇ ᴡʜᴇɴ ᴜᴘʟᴏᴀᴅᴇᴅ",
+               callback_data=f"notify#{search_key}#{user_id}")],
+        links,
     ]
 
 

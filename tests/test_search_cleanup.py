@@ -104,3 +104,67 @@ def test_poster_and_spell_imdb_calls_run_off_loop_and_are_cached(monkeypatch):
         assert await utils.search_imdb_titles("movie") == [{"title": "Movie"}]
         assert len(calls) == 2
     asyncio.run(scenario())
+
+
+def test_search_message_retries_url_rejection_without_losing_callbacks():
+    from plugins.pmfilter import _send_search_message, ButtonUrlInvalid
+    from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton("Bad link", url="https://example.com"),
+         InlineKeyboardButton("File", callback_data="file#id")],
+        [InlineKeyboardButton("Close", callback_data="close_data")],
+    ])
+    result = object()
+    send = AsyncMock(side_effect=[ButtonUrlInvalid(), result])
+    assert asyncio.run(_send_search_message(send, text="Results", reply_markup=markup)) is result
+    assert send.await_count == 2
+    retry = send.await_args_list[1].kwargs["reply_markup"].inline_keyboard
+    assert [[button.callback_data for button in row] for row in retry] == [["file#id"], ["close_data"]]
+    assert markup.inline_keyboard[0][0].url == "https://example.com"
+
+
+def test_search_message_does_not_retry_other_errors():
+    from plugins.pmfilter import _send_search_message
+    from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+    send = AsyncMock(side_effect=RuntimeError("other failure"))
+    markup = InlineKeyboardMarkup([[InlineKeyboardButton("Link", url="https://example.com")]])
+    with pytest.raises(RuntimeError):
+        asyncio.run(_send_search_message(send, text="Results", reply_markup=markup))
+    assert send.await_count == 1
+
+
+def test_search_message_does_not_retry_url_error_without_url_button():
+    from plugins.pmfilter import _send_search_message, ButtonUrlInvalid
+    from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+    send = AsyncMock(side_effect=ButtonUrlInvalid())
+    markup = InlineKeyboardMarkup([[InlineKeyboardButton("File", callback_data="file#id")]])
+    with pytest.raises(ButtonUrlInvalid):
+        asyncio.run(_send_search_message(send, text="Results", reply_markup=markup))
+    assert send.await_count == 1
+
+
+@pytest.mark.parametrize("suggestions", [False, True])
+def test_no_results_flow_recovers_from_rejected_url(monkeypatch, suggestions):
+    import plugins.pmfilter as pmf
+    import dreamxbotz.util.title_notify as notify
+    from pyrogram.types import InlineKeyboardMarkup
+
+    monkeypatch.setattr(notify, "OWNER_LNK", "https://example.com/rejected")
+    monkeypatch.setattr(pmf, "db_title_suggest", AsyncMock(return_value=[("Movie", 0.9)] if suggestions else []))
+    monkeypatch.setattr(pmf, "get_poster", AsyncMock(return_value=[]))
+    monkeypatch.setattr(pmf, "delete_later", lambda *args: None)
+    result = SimpleNamespace(delete=AsyncMock())
+    reply = AsyncMock(side_effect=[pmf.ButtonUrlInvalid(), result])
+    message = SimpleNamespace(id=5, text="unknown", chat=SimpleNamespace(id=123),
+                              from_user=SimpleNamespace(id=8), reply_text=reply)
+    asyncio.run(pmf.advantage_spell_chok(None, message))
+    assert reply.await_count == 2
+    retry = reply.await_args_list[-1].kwargs["reply_markup"]
+    assert isinstance(retry, InlineKeyboardMarkup)
+    callbacks = [button.callback_data for row in retry.inline_keyboard for button in row]
+    assert "notify#123-5#8" in callbacks and "close_data" in callbacks
+    if suggestions:
+        assert "sdb#123-5#0#8" in callbacks

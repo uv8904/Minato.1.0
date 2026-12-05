@@ -635,3 +635,14 @@ def test_button_mode_defaults_to_true():
     # New groups/chats inherit button mode as well
     settings_source = inspect.getsource(type(users_chats_db.db).get_settings)
     assert "'button': BUTTON_MODE" in settings_source
+
+
+@pytest.mark.parametrize("username", [None, "", "@bad", "bad name", "https://t.me/example"])
+def test_search_shortcuts_do_not_create_invalid_bot_url(monkeypatch, username):
+    monkeypatch.setattr(temp, "U_NAME", username)
+    rows = asyncio.run(build_search_buttons(
+        key="123-456", files=[FakeFile("f1", "Movie", 1024)], offset=0,
+        next_offset="", total_results=1, req_user_id=1, settings={"max_btn": True},
+    ))
+    assert [b.callback_data for b in rows[0]] == ["confirmfiles#123-456"]
+    assert rows[3][0].callback_data == "file#f1"

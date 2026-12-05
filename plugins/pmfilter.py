@@ -22,7 +22,7 @@ from database.ia_filterdb import invalidate_search_cache, Media, Media2, get_fil
 from database.config_db import mdb
 from database.premium_content_db import premium_content_store
 from info import PREMIUM_CONTENT_ENABLED
-from pyrogram.errors import FloodWait, UserIsBlocked, MessageNotModified, PeerIdInvalid, ChatAdminRequired, UserNotParticipant
+from pyrogram.errors import ButtonUrlInvalid, FloodWait, UserIsBlocked, MessageNotModified, PeerIdInvalid, ChatAdminRequired, UserNotParticipant
 from pyrogram import Client, filters, enums
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, CallbackQuery, InputMediaPhoto, WebAppInfo
 from info import (
@@ -161,13 +161,13 @@ async def pm_text(bot, message):
         try:
             await auto_filter(bot, message)
         except Exception as e:
-            logger.exception(f"pm_text: auto_filter crashed for {user_id} query '{content}': {e}")
+            logger.error("PM search failed for user %s (%s)", user_id, type(e).__name__)
             try:
-                await message.reply_text(f"<b>⚠️ Search failed, try again.\n<code>{e}</code></b>", parse_mode=enums.ParseMode.HTML)
+                await message.reply_text("<b>⚠️ Search failed. Please try again.</b>", parse_mode=enums.ParseMode.HTML)
             except Exception:
                 pass
             try:
-                await bot.send_message(chat_id=LOG_CHANNEL, text=f"<b>#PM_ERROR\n👤 {user} ({user_id})\n💬 {content}\n❌ {e}</b>")
+                await bot.send_message(chat_id=LOG_CHANNEL, text=f"<b>#PM_ERROR\nUser ID: {user_id}\nError: {type(e).__name__}</b>")
             except Exception:
                 pass
     else:
@@ -342,10 +342,12 @@ async def build_search_buttons(key, files, offset, next_offset, total_results, r
 
     # Both shortcuts stay on the top row for everybody: non-premium users get
     # the premium purchase prompt when they tap "Sᴇɴᴅ Aʟʟ".
-    btn.insert(0, [
-        green("⚡ Check Bot PM ⚡", url=f"https://t.me/{temp.U_NAME}"),
-        green("Sᴇɴᴅ Aʟʟ", callback_data=f"confirmfiles#{key}")
-    ])
+    shortcuts = []
+    username = temp.U_NAME
+    if isinstance(username, str) and re.fullmatch(r"[A-Za-z0-9_]{5,32}", username):
+        shortcuts.append(green("⚡ Check Bot PM ⚡", url=f"https://t.me/{username}"))
+    shortcuts.append(green("Sᴇɴᴅ Aʟʟ", callback_data=f"confirmfiles#{key}"))
+    btn.insert(0, shortcuts)
 
     sort_label = SORT_LABELS.get(sort_by, SORT_LABELS["newest"])
     btn.insert(2, [
@@ -392,6 +394,28 @@ async def build_search_buttons(key, files, offset, next_offset, total_results, r
         btn.append([back_btn, page_btn, next_btn])
 
     return btn
+
+
+async def _send_search_message(send, **kwargs):
+    """Retry only a Telegram URL rejection, retaining callback actions.
+
+    A malformed optional link should not prevent search results from being
+    delivered. Never retry other errors or change access-control buttons.
+    """
+    try:
+        return await send(**kwargs)
+    except ButtonUrlInvalid:
+        markup = kwargs.get("reply_markup")
+        rows = getattr(markup, "inline_keyboard", None)
+        if rows is None:
+            raise
+        safe_rows = [[button for button in row if not getattr(button, "url", None)] for row in rows]
+        safe_rows = [row for row in safe_rows if row]
+        if sum(map(len, safe_rows)) == sum(map(len, rows)):
+            raise
+        logger.warning("Search keyboard URL rejected; retrying without URL buttons")
+        kwargs["reply_markup"] = InlineKeyboardMarkup(safe_rows)
+        return await send(**kwargs)
 
 
 async def show_search_buttons(query, btn):
@@ -2317,15 +2341,15 @@ async def auto_filter(client, msg, spoll=False, _spell_depth=0):
 
     if imdb and imdb.get('poster') and settings["imdb"]:
         try:
-            result = await message.reply_photo(photo=imdb.get('poster'), caption=cap, reply_markup=InlineKeyboardMarkup(btn), parse_mode=enums.ParseMode.HTML)
+            result = await _send_search_message(message.reply_photo, photo=imdb.get('poster'), caption=cap, reply_markup=InlineKeyboardMarkup(btn), parse_mode=enums.ParseMode.HTML)
         except (MediaEmpty, PhotoInvalidDimensions, WebpageMediaEmpty):
             poster = imdb.get('poster').replace('.jpg', "._V1_UX360.jpg")
-            result = await message.reply_photo(photo=poster, caption=cap, reply_markup=InlineKeyboardMarkup(btn), parse_mode=enums.ParseMode.HTML)
+            result = await _send_search_message(message.reply_photo, photo=poster, caption=cap, reply_markup=InlineKeyboardMarkup(btn), parse_mode=enums.ParseMode.HTML)
         except Exception as e:
             logger.exception(e)
-            result = await message.reply_text(text=cap, reply_markup=InlineKeyboardMarkup(btn), parse_mode=enums.ParseMode.HTML)
+            result = await _send_search_message(message.reply_text, text=cap, reply_markup=InlineKeyboardMarkup(btn), parse_mode=enums.ParseMode.HTML)
     else:
-        result = await message.reply_text(text=cap, reply_markup=InlineKeyboardMarkup(btn), disable_web_page_preview=True, parse_mode=enums.ParseMode.HTML)
+        result = await _send_search_message(message.reply_text, text=cap, reply_markup=InlineKeyboardMarkup(btn), disable_web_page_preview=True, parse_mode=enums.ParseMode.HTML)
     # Timers must not hold one of the finite dispatcher workers for DELETE_TIME.
     # Schedule before deleting the progress message: cleanup still runs if that
     # message was already removed or Telegram rejects its deletion.
@@ -2381,7 +2405,7 @@ async def advantage_spell_chok(client, message):
 
     if not db_titles and not movies:
         # Truly nothing close - old no-results screen (with Google button).
-        k = await message.reply_text(text=script.I_CUDNT.format(search), reply_markup=notify_keyboard(key, user, search))
+        k = await _send_search_message(message.reply_text, text=script.I_CUDNT.format(search), reply_markup=notify_keyboard(key, user, search))
         delete_later(60, k, message)
         return
 
@@ -2396,5 +2420,5 @@ async def advantage_spell_chok(client, message):
         buttons.append([blue(movie.get('title'), callback_data=f"spol#{movie.movieID}#{user}")])
     buttons += notify_rows(key, user, search)
     buttons.append([red("🚫 ᴄʟᴏsᴇ 🚫", callback_data='close_data')])
-    d = await message.reply_text(text=script.CUDNT_FND, reply_markup=InlineKeyboardMarkup(buttons), reply_to_message_id=message.id)
+    d = await _send_search_message(message.reply_text, text=script.CUDNT_FND, reply_markup=InlineKeyboardMarkup(buttons), reply_to_message_id=message.id)
     delete_later(60, d, message)
